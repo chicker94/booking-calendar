@@ -59,31 +59,18 @@ export function weekBars(week, reservations, listingIds) {
 }
 
 /**
- * 막대마다 숙소 이름을 쓸 자리를 정한다. 막대 안에 다 들어가지 않으면 같은 줄의 빈 곳에 쓴다.
- * 한 줄에는 한 숙소만 놓이므로 막대 옆에 써도 다른 숙소와 헷갈리지 않는다.
- * 길이는 모두 px이고 nameWidth는 막대의 이름 길이를 돌려준다. least보다 좁은 곳에는 줄여서도 쓰지 않는다.
- * 결과는 bars와 같은 순서의 { side: "in" | "right" | "left" | null, space }다.
+ * 막대 안에 쓸 글자를 정한다. 길이는 모두 px이고 width는 글자 길이를 재는 함수다.
+ * 게스트 이름까지 → 숙소 이름 → "201호"의 숫자만 → 줄임표 순으로 들어가는 것을 고르고,
+ * em 세 개보다 좁으면 줄임표로 잘라도 알아볼 수 없으므로 비운다.
+ * tight는 좌우 여백을 줄여야 들어간다는 뜻이다.
  */
-export function placeNames(bars, { column, padding, gap, least, nameWidth }) {
-  const places = new Map();
-  const ordered = [...bars].sort((a, b) => a.lane - b.lane || a.from - b.from);
-  let taken = 0;
-  ordered.forEach((bar, i) => {
-    const next = ordered[i + 1];
-    if (ordered[i - 1]?.lane !== bar.lane) taken = 0;
-    const [left, right] = [bar.from * column, bar.to * column];
-    const spots = [
-      { side: "in", space: right - left - 2 * padding },
-      { side: "right", space: (next?.lane === bar.lane ? next.from : 7) * column - right - 2 * gap },
-      { side: "left", space: left - taken - 2 * gap },
-    ];
-    const width = nameWidth(bar);
-    const widest = spots.reduce((a, b) => (b.space > a.space ? b : a));
-    const spot = spots.find((s) => s.space >= width) ?? (widest.space >= least ? widest : { side: null, space: 0 });
-    taken = right + (spot.side === "right" ? Math.min(width, spot.space) + gap : 0);
-    places.set(bar, spot);
-  });
-  return bars.map((bar) => places.get(bar));
+export function barText({ name, full, length, padding, em, width }) {
+  const space = length - 2 * padding;
+  if (width(full) <= space || width(name) + 3 * em <= space) return { text: full, tight: false };
+  if (width(name) <= space) return { text: name, tight: false };
+  const number = /^(\d+)호$/.exec(name)?.[1];
+  if (number && width(number) <= length - 2) return { text: number, tight: true };
+  return { text: space >= 3 * em ? name : "", tight: false };
 }
 
 /** 그날 체크인, 체크아웃, 숙박 중인 예약 */

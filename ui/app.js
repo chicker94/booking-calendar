@@ -1,4 +1,4 @@
-import { addDays, addMonths, dayEntries, daysBetween, inkFor, monthOf, monthWeeks, normalizeColor, placeNames, toCsv, todayInSeoul, weekBars } from "./calendar.js";
+import { addDays, addMonths, barText, dayEntries, daysBetween, inkFor, monthOf, monthWeeks, normalizeColor, toCsv, todayInSeoul, weekBars } from "./calendar.js";
 import { host } from "./host.js";
 
 if (window.top !== window.self) throw new Error("다른 사이트 안에서는 열 수 없습니다");
@@ -212,25 +212,21 @@ const ruler = document.createElement("canvas").getContext("2d");
 function labelBars() {
   const first = barRows.find(({ nodes }) => nodes.length)?.nodes[0];
   if (!first || !first.offsetParent) return;
+  first.classList.remove("tight");
   const style = getComputedStyle(first);
   const size = parseFloat(style.fontSize);
   const padding = parseFloat(style.paddingLeft);
   ruler.font = `${style.fontWeight} ${size}px ${style.fontFamily}`;
   const width = (text) => Math.ceil(ruler.measureText(text).width) + 1;
-  const name = (bar) => listingOf(bar.reservation.listing_id)?.name ?? "";
-
   for (const { row, bars, nodes } of barRows) {
-    const places = placeNames(bars, {
-      column: row.clientWidth / 7, padding, gap: 3, least: size * 3, nameWidth: (bar) => width(name(bar)),
-    });
     nodes.forEach((node, i) => {
-      const { side, space } = places[i];
-      const full = label(bars[i].reservation);
-      // 게스트 이름까지 쓸 때는 줄임표가 숙소 이름을 가리지 않을 만큼 남아야 한다.
-      const roomy = side === "in" && (width(full) <= space || width(name(bars[i])) + size * 3 <= space);
-      const text = el("span", side ?? "", side ? (roomy ? full : name(bars[i])) : "");
-      if (side === "left" || side === "right") text.style.maxWidth = `${space}px`;
-      node.replaceChildren(text);
+      const { reservation, from, to } = bars[i];
+      const { text, tight } = barText({
+        name: listingOf(reservation.listing_id)?.name ?? "", full: label(reservation),
+        length: (to - from) * row.clientWidth / 7 - 1, padding, em: size, width,
+      });
+      node.classList.toggle("tight", tight);
+      node.textContent = text;
     });
   }
 }
