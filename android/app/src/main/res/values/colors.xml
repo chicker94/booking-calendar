@@ -1,0 +1,6 @@
+<resources>
+    <color name="background">#F6F7F7</color>
+    <color name="surface">#FFFFFF</color>
+    <color name="text">#1A2224</color>
+    <color name="muted">#5D6A6D</color>
+</resources>

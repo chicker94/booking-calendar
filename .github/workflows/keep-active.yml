@@ -1,0 +1,24 @@
+# Supabase 무료 프로젝트가 활동 부족으로 중지되지 않게 하루 4번 DB를 조회한다.
+# 공개용 키와 현재 시각만 쓰며 개인정보는 다루지 않는다.
+name: 활동 유지
+on:
+  schedule:
+    - cron: "23 1,7,13,19 * * *"
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  heartbeat:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: DB 조회
+        run: |
+          url=$(jq -r .supabaseUrl supabase-public.json)
+          key=$(jq -r .publishableKey supabase-public.json)
+          curl --fail --silent --show-error --max-time 30 --retry 3 --retry-all-errors \
+            -X POST "$url/rest/v1/rpc/heartbeat" \
+            -H "apikey: $key" -H "content-type: application/json" -d '{}'

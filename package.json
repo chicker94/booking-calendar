@@ -1,0 +1,15 @@
+{
+  "name": "airbnb-calendar",
+  "private": true,
+  "version": "1.0.0",
+  "scripts": {
+    "test": "deno test supabase/functions/sync/",
+    "test:db": "supabase test db",
+    "test:integration": "supabase/functions/sync/integration.sh",
+    "test:ui": "node --test ui/calendar.test.mjs"
+  },
+  "devDependencies": {
+    "@supabase/supabase-js": "2.120.0",
+    "supabase": "3.5.0"
+  }
+}
