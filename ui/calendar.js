@@ -58,6 +58,34 @@ export function weekBars(week, reservations, listingIds) {
   return { bars, lanes: base };
 }
 
+/**
+ * 막대마다 숙소 이름을 쓸 자리를 정한다. 막대 안에 다 들어가지 않으면 같은 줄의 빈 곳에 쓴다.
+ * 한 줄에는 한 숙소만 놓이므로 막대 옆에 써도 다른 숙소와 헷갈리지 않는다.
+ * 길이는 모두 px이고 nameWidth는 막대의 이름 길이를 돌려준다. least보다 좁은 곳에는 줄여서도 쓰지 않는다.
+ * 결과는 bars와 같은 순서의 { side: "in" | "right" | "left" | null, space }다.
+ */
+export function placeNames(bars, { column, padding, gap, least, nameWidth }) {
+  const places = new Map();
+  const ordered = [...bars].sort((a, b) => a.lane - b.lane || a.from - b.from);
+  let taken = 0;
+  ordered.forEach((bar, i) => {
+    const next = ordered[i + 1];
+    if (ordered[i - 1]?.lane !== bar.lane) taken = 0;
+    const [left, right] = [bar.from * column, bar.to * column];
+    const spots = [
+      { side: "in", space: right - left - 2 * padding },
+      { side: "right", space: (next?.lane === bar.lane ? next.from : 7) * column - right - 2 * gap },
+      { side: "left", space: left - taken - 2 * gap },
+    ];
+    const width = nameWidth(bar);
+    const widest = spots.reduce((a, b) => (b.space > a.space ? b : a));
+    const spot = spots.find((s) => s.space >= width) ?? (widest.space >= least ? widest : { side: null, space: 0 });
+    taken = right + (spot.side === "right" ? Math.min(width, spot.space) + gap : 0);
+    places.set(bar, spot);
+  });
+  return bars.map((bar) => places.get(bar));
+}
+
 /** 그날 체크인, 체크아웃, 숙박 중인 예약 */
 export function dayEntries(date, reservations) {
   const kind = (r) =>

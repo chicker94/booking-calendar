@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { addMonths, dayEntries, inkFor, monthWeeks, normalizeColor, toCsv, weekBars } from "./calendar.js";
+import { addMonths, dayEntries, inkFor, monthWeeks, normalizeColor, placeNames, toCsv, weekBars } from "./calendar.js";
 
 const r = (listing_id, start_date, end_date) => ({ listing_id, start_date, end_date });
 
@@ -32,6 +32,24 @@ test("주를 넘는 예약은 양쪽 주에서 이어진다", () => {
   const [two] = weekBars(weeks[2], list, ["a"]).bars;
   assert.deepEqual([one.from, one.to, one.opensHere, one.closesHere], [5.5, 7, true, false]);
   assert.deepEqual([two.from, two.to, two.opensHere, two.closesHere], [0, 2.5, false, true]);
+});
+
+test("짧은 막대의 이름은 같은 줄의 빈 곳에 쓴다", () => {
+  const weeks = monthWeeks("2026-12");
+  const sides = (week, list, width = 28) => {
+    const { bars } = weekBars(week, list, ["a"]);
+    return placeNames(bars, { column: 52, padding: 4, gap: 3, least: 33, nameWidth: () => width }).map((p) => p.side);
+  };
+  const weekend = [r("a", "2026-12-12", "2026-12-13")];
+  assert.deepEqual(sides(weeks[1], weekend), ["left"]);
+  assert.deepEqual(sides(weeks[2], weekend), ["right"]);
+  // 1박도 한 칸이면 안에 들어간다
+  assert.deepEqual(sides(weeks[1], [r("a", "2026-12-08", "2026-12-09")]), ["in"]);
+  // 바로 옆에 같은 숙소의 막대가 붙어 있으면 잘린 글자를 쓰지 않는다
+  assert.deepEqual(sides(weeks[1], [r("a", "2026-12-09", "2026-12-12"), ...weekend]), ["in", null]);
+  // 앞 막대의 이름이 차지한 자리에는 겹쳐 쓰지 않는다
+  const pair = [r("a", "2026-12-10", "2026-12-11"), r("a", "2026-12-12", "2026-12-13")];
+  assert.deepEqual(sides(weeks[1], pair, 46), ["right", null]);
 });
 
 test("숨긴 숙소는 줄을 차지하지 않는다", () => {

@@ -1,4 +1,4 @@
-import { addDays, addMonths, dayEntries, daysBetween, inkFor, monthOf, monthWeeks, normalizeColor, toCsv, todayInSeoul, weekBars } from "./calendar.js";
+import { addDays, addMonths, dayEntries, daysBetween, inkFor, monthOf, monthWeeks, normalizeColor, placeNames, toCsv, todayInSeoul, weekBars } from "./calendar.js";
 import { host } from "./host.js";
 
 if (window.top !== window.self) throw new Error("다른 사이트 안에서는 열 수 없습니다");
@@ -149,7 +149,7 @@ function renderFilters() {
 function renderBar(bar) {
   const r = bar.reservation;
   const blocked = r.source === "blocked";
-  const node = el(blocked ? "div" : "button", "bar", label(r));
+  const node = el(blocked ? "div" : "button", "bar");
   node.classList.toggle("opens", bar.opensHere);
   node.classList.toggle("closes", bar.closesHere);
   node.classList.toggle("blocked", blocked);
@@ -157,6 +157,7 @@ function renderBar(bar) {
   node.style.width = `calc(${((bar.to - bar.from) / 7) * 100}% - ${(bar.opensHere ? 1 : 0) + (bar.closesHere ? 1 : 0)}px)`;
   node.style.top = `calc(32px + ${bar.lane} * var(--lane))`;
   node.title = `${label(r)} (${r.start_date} ~ ${r.end_date})`;
+  node.setAttribute("aria-label", node.title);
   if (!blocked) {
     const color = listingOf(r.listing_id).color;
     node.style.setProperty("--bar", color);
@@ -166,6 +167,9 @@ function renderBar(bar) {
   return node;
 }
 
+/** 화면에 그린 주마다 { row, bars, nodes } */
+const barRows = [];
+
 function renderCalendar() {
   const [y, m] = state.month.split("-").map(Number);
   $("month-title").textContent = `${y}년 ${m}월`;
@@ -173,6 +177,7 @@ function renderCalendar() {
   const reservations = visibleReservations();
   const ids = visibleListings().map((l) => l.id);
 
+  barRows.length = 0;
   $("weeks").replaceChildren(...monthWeeks(state.month).map((week) => {
     const row = el("div", "week");
     const { bars, lanes } = weekBars(week, reservations, ids);
@@ -193,10 +198,43 @@ function renderCalendar() {
       };
       row.append(day);
     });
-    row.append(...bars.map(renderBar));
+    const nodes = bars.map(renderBar);
+    barRows.push({ row, bars, nodes });
+    row.append(...nodes);
     return row;
   }));
+  labelBars();
 }
+
+const ruler = document.createElement("canvas").getContext("2d");
+
+/** 막대 길이에 맞춰 글자를 쓴다. 화면 폭에 따라 달라지므로 크기가 바뀔 때도 다시 부른다. */
+function labelBars() {
+  const first = barRows.find(({ nodes }) => nodes.length)?.nodes[0];
+  if (!first || !first.offsetParent) return;
+  const style = getComputedStyle(first);
+  const size = parseFloat(style.fontSize);
+  const padding = parseFloat(style.paddingLeft);
+  ruler.font = `${style.fontWeight} ${size}px ${style.fontFamily}`;
+  const width = (text) => Math.ceil(ruler.measureText(text).width) + 1;
+  const name = (bar) => listingOf(bar.reservation.listing_id)?.name ?? "";
+
+  for (const { row, bars, nodes } of barRows) {
+    const places = placeNames(bars, {
+      column: row.clientWidth / 7, padding, gap: 3, least: size * 3, nameWidth: (bar) => width(name(bar)),
+    });
+    nodes.forEach((node, i) => {
+      const { side, space } = places[i];
+      const full = label(bars[i].reservation);
+      // 게스트 이름까지 쓸 때는 줄임표가 숙소 이름을 가리지 않을 만큼 남아야 한다.
+      const roomy = side === "in" && (width(full) <= space || width(name(bars[i])) + size * 3 <= space);
+      const text = el("span", side ?? "", side ? (roomy ? full : name(bars[i])) : "");
+      if (side === "left" || side === "right") text.style.maxWidth = `${space}px`;
+      node.replaceChildren(text);
+    });
+  }
+}
+new ResizeObserver(labelBars).observe($("weeks"));
 
 function renderDay() {
   $("day-title").textContent = dateLabel(state.selected);
