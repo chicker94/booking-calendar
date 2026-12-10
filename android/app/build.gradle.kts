@@ -20,8 +20,8 @@ android {
         applicationId = "app.bookingcalendar"
         minSdk = 33
         targetSdk = 36
-        versionCode = 1
-        versionName = "1.0"
+        versionCode = 2
+        versionName = "1.1"
         buildConfigField("String", "SUPABASE_URL", "\"${supabase["supabaseUrl"]}\"")
         buildConfigField("String", "PUBLISHABLE_KEY", "\"${supabase["publishableKey"]}\"")
     }
@@ -35,6 +35,10 @@ android {
             keyPassword = signing["password"] as String
         }
     }
+    // 개인 사진을 쓴 아이콘은 공개 저장소에 올리지 않는다. 폴더가 있으면 기본 아이콘 대신 쓴다.
+    val privateRes = rootProject.file("../private/android-res")
+    if (privateRes.exists()) listOf("debug", "release").forEach { sourceSets.getByName(it).res.srcDir(privateRes) }
+
     buildTypes {
         release {
             isMinifyEnabled = true

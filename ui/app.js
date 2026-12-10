@@ -1,4 +1,4 @@
-import { addDays, addMonths, dayEntries, daysBetween, monthOf, monthWeeks, toCsv, todayInSeoul, weekBars } from "./calendar.js";
+import { addDays, addMonths, dayEntries, daysBetween, inkFor, monthOf, monthWeeks, normalizeColor, toCsv, todayInSeoul, weekBars } from "./calendar.js";
 import { host } from "./host.js";
 
 if (window.top !== window.self) throw new Error("다른 사이트 안에서는 열 수 없습니다");
@@ -121,7 +121,7 @@ function renderNotice() {
   } else if (stale.length) {
     text = `${stale.map((l) => l.name).join(", ")}의 예약을 6시간 넘게 확인하지 못했습니다. 에어비앤비에서 직접 확인해 주세요.`;
   } else if (!state.listings.length) {
-    text = "숙소 관리에서 첫 숙소를 추가해 주세요.";
+    text = "숙소·설정에서 첫 숙소를 추가해 주세요.";
   }
   $("notice").textContent = text;
   $("notice").hidden = !text;
@@ -158,7 +158,9 @@ function renderBar(bar) {
   node.style.top = `calc(32px + ${bar.lane} * var(--lane))`;
   node.title = `${label(r)} (${r.start_date} ~ ${r.end_date})`;
   if (!blocked) {
-    node.style.setProperty("--bar", listingOf(r.listing_id)?.color);
+    const color = listingOf(r.listing_id).color;
+    node.style.setProperty("--bar", color);
+    node.style.setProperty("--ink", inkFor(color));
     node.onclick = () => openReservation(r);
   }
   return node;
@@ -362,11 +364,28 @@ let editingListing = null;
 
 $("colors").append(...COLORS.map(([value, name]) => {
   const input = el("input");
-  Object.assign(input, { type: "radio", name: "color", value, title: name });
+  Object.assign(input, { type: "radio", name: "swatch", value, title: name });
   input.setAttribute("aria-label", name);
   input.style.setProperty("--swatch", value);
+  input.onchange = () => setColor(value);
   return input;
 }));
+
+/** 색상 버튼, 색상 코드 칸, 미리보기를 서로 맞춘다. */
+function setColor(value, keepText = false) {
+  const color = normalizeColor(value);
+  const f = listingForm.elements;
+  if (!keepText) f.color.value = color ?? value;
+  if (color) listingForm.querySelector(".error").textContent = "";
+  for (const input of $("colors").children) input.checked = input.value === color;
+  const preview = $("color-preview");
+  preview.style.setProperty("--bar", color ?? "transparent");
+  preview.style.setProperty("--ink", color ? inkFor(color) : "var(--muted)");
+  preview.textContent = color ? f.name.value.trim() || "미리보기" : "코드 확인";
+}
+listingForm.elements.color.oninput = (event) => setColor(event.target.value, true);
+listingForm.elements.color.onblur = (event) => setColor(event.target.value);
+listingForm.elements.name.oninput = () => setColor(listingForm.elements.color.value, true);
 
 function openListing(l) {
   editingListing = l;
@@ -375,7 +394,7 @@ function openListing(l) {
   f.name.value = l?.name ?? "";
   f.account_label.value = l?.account_label ?? "";
   const used = state.listings.map((x) => x.color);
-  f.color.value = l?.color ?? (COLORS.find(([c]) => !used.includes(c)) ?? COLORS[0])[0];
+  setColor(l?.color ?? (COLORS.find(([c]) => !used.includes(c)) ?? COLORS[0])[0]);
   f.ical_url.value = "";
   $("link-hint").textContent = l?.has_link
     ? "등록된 링크가 있습니다. 보안을 위해 다시 표시하지 않으며, 바꿀 때만 새로 넣으세요."
@@ -395,7 +414,12 @@ listingForm.onsubmit = async (event) => {
     listingForm.querySelector(".error").textContent = "에어비앤비 달력 링크가 아닙니다. airbnb 주소로 시작하고 중간에 .ics가 들어 있는지 확인해 주세요.";
     return;
   }
-  const row = { name: f.name.value.trim(), account_label: f.account_label.value.trim(), color: f.color.value };
+  const color = normalizeColor(f.color.value);
+  if (!color) {
+    listingForm.querySelector(".error").textContent = "색상 코드가 올바르지 않습니다. #f4b59f처럼 숫자와 a~f로 된 6자리를 넣어 주세요.";
+    return;
+  }
+  const row = { name: f.name.value.trim(), account_label: f.account_label.value.trim(), color };
   if (link) row.ical_url = link;
   const table = host.db.from("listings");
   const id = editingListing?.id;
@@ -423,6 +447,15 @@ $("show-blocked").onchange = (event) => {
   savePrefs();
   render();
 };
+
+for (const input of document.querySelectorAll('[name="theme"]')) {
+  input.checked = input.value === window.calendarTheme.get();
+  input.onchange = () => {
+    window.calendarTheme.set(input.value);
+    host.themeChanged(input.value);
+  };
+}
+host.themeChanged(window.calendarTheme.get());
 
 $("export").hidden = host.isApp;
 $("export").onclick = () => {

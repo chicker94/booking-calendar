@@ -4,6 +4,7 @@ import android.annotation.SuppressLint
 import android.app.Activity
 import android.app.AlertDialog
 import android.content.res.Configuration
+import android.graphics.drawable.ColorDrawable
 import android.net.Uri
 import android.os.Bundle
 import android.view.View
@@ -34,6 +35,7 @@ class MainActivity : Activity() {
     @SuppressLint("SetJavaScriptEnabled") // 실행되는 스크립트는 앱에 내장된 파일뿐이다.
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
+        Theme.load(this).applyTo(this)
         web = WebView(this)
         web.setBackgroundColor(getColor(R.color.background))
         web.settings.apply {
@@ -59,14 +61,27 @@ class MainActivity : Activity() {
             WindowInsets.CONSUMED
         }
         setContentView(frame)
-        val dark = resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
-        val lightBars = WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS or WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS
-        window.insetsController?.setSystemBarsAppearance(if (dark) 0 else lightBars, lightBars)
+        paintWindow(resources.configuration)
 
         onBackInvokedDispatcher.registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_DEFAULT) {
             if (web.canGoBack()) web.goBack() else finish()
         }
         web.loadUrl("$ORIGIN/ui/index.html")
+    }
+
+    /** 테마가 바뀌어도 화면을 다시 열지 않고 색만 바꾼다. 보던 달과 입력 중인 내용이 유지된다. */
+    override fun onConfigurationChanged(config: Configuration) {
+        super.onConfigurationChanged(config)
+        paintWindow(config)
+    }
+
+    private fun paintWindow(config: Configuration) {
+        val dark = config.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
+        val background = getColor(R.color.background)
+        window.setBackgroundDrawable(ColorDrawable(background))
+        web.setBackgroundColor(background)
+        val lightBars = WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS or WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS
+        window.insetsController?.setSystemBarsAppearance(if (dark) 0 else lightBars, lightBars)
     }
 
     override fun onDestroy() {
@@ -95,6 +110,14 @@ class MainActivity : Activity() {
                     }
                     "changed" -> {
                         CalendarWidget.onDataChanged(this)
+                        true
+                    }
+                    "theme" -> {
+                        val theme = Theme.of(request.getString("theme"))
+                        if (Theme.save(this, theme)) {
+                            theme.applyTo(this)
+                            CalendarWidget.redraw(this)
+                        }
                         true
                     }
                     else -> error("unknown")

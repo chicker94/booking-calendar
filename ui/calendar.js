@@ -69,6 +69,28 @@ export function dayEntries(date, reservations) {
     .sort((a, b) => order[a.kind] - order[b.kind]);
 }
 
+/** "F4B59F", "#fa0" 같은 입력을 "#rrggbb"로 맞춘다. 색상 코드가 아니면 null */
+export function normalizeColor(input) {
+  const hex = /^#?([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(input.trim())?.[1].toLowerCase();
+  if (!hex) return null;
+  return `#${hex.length === 3 ? [...hex].map((c) => c + c).join("") : hex}`;
+}
+
+const DARK_INK = "#1f2a2c";
+const luminance = (color) => {
+  const [r, g, b] = [1, 3, 5].map((i) => {
+    const c = parseInt(color.slice(i, i + 2), 16) / 255;
+    return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+  });
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+};
+
+/** 막대 색 위에서 더 잘 읽히는 글자색 (짙은 색 또는 흰색) */
+export function inkFor(color) {
+  const l = luminance(color);
+  return (l + 0.05) / (luminance(DARK_INK) + 0.05) >= 1.05 / (l + 0.05) ? DARK_INK : "#ffffff";
+}
+
 /** 엑셀에서 바로 열리는 CSV. 수식으로 실행될 수 있는 값은 글자로 바꾼다. */
 export function toCsv(rows) {
   const cell = (v) => {

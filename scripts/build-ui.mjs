@@ -17,7 +17,7 @@ if (!/^sb_publishable_[\w-]+$/.test(publishableKey)) throw new Error("공개용(
 const target = resolve(out);
 await rm(target, { recursive: true, force: true });
 await mkdir(join(target, "vendor"), { recursive: true });
-for (const f of ["style.css", "app.js", "calendar.js", "host.js", "icon.svg", "manifest.webmanifest"]) {
+for (const f of ["style.css", "app.js", "calendar.js", "host.js", "theme.js", "icon.svg", "manifest.webmanifest"]) {
   await cp(join(root, "ui", f), join(target, f));
 }
 const html = await readFile(join(root, "ui/index.html"), "utf8");

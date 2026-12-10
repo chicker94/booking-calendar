@@ -40,6 +40,7 @@ function webHost() {
     },
     logout: () => db.auth.signOut({ scope: "local" }),
     changed() {},
+    themeChanged() {},
   };
 }
 
@@ -56,6 +57,8 @@ function appHost() {
     logout: () => call("logout"),
     /** 예약이 바뀌었으니 위젯을 다시 그리라고 알린다. */
     changed: () => void call("changed").catch(() => {}),
+    /** 상태 표시줄과 위젯도 같은 테마로 맞춘다. */
+    themeChanged: (theme) => void call("theme", { theme }).catch(() => {}),
   };
 }
 

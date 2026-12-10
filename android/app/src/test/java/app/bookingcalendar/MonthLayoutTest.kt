@@ -25,6 +25,11 @@ class MonthLayoutTest {
         assertEquals(2, clash.lanes)
     }
 
+    @Test fun inkFollowsBarColor() {
+        for (light in listOf(0xF4B59F, 0xA9C8EE, 0xFFFFFF, 0xFFD400)) assertEquals(0xFF1F2A2C.toInt(), inkFor(light))
+        for (dark in listOf(0x1D4ED8, 0x000000, 0x7A1F3D)) assertEquals(0xFFFFFFFF.toInt(), inkFor(dark))
+    }
+
     @Test fun stayContinuesAcrossWeeks() {
         val list = listOf(stay("a", "2026-12-11", "2026-12-15"))
         val one = weekBars(december[1], list, listOf("a")).bars.single()

@@ -3,6 +3,7 @@ package app.bookingcalendar
 import java.time.LocalDate
 import java.time.YearMonth
 import java.time.temporal.ChronoUnit
+import kotlin.math.pow
 
 /** 위젯에 필요한 최소 정보. 게스트 이름과 메모는 담지 않는다. */
 data class Listing(val id: String, val name: String, val color: Int)
@@ -46,4 +47,20 @@ fun weekBars(week: List<LocalDate>, stays: List<Stay>, listingIds: List<String>)
         base += laneEnds.size
     }
     return WeekLayout(bars, base)
+}
+
+private const val DARK_INK = 0xFF1F2A2C.toInt()
+
+private fun luminance(color: Int): Double {
+    fun channel(shift: Int): Double {
+        val c = (color shr shift and 0xFF) / 255.0
+        return if (c <= 0.04045) c / 12.92 else ((c + 0.055) / 1.055).pow(2.4)
+    }
+    return 0.2126 * channel(16) + 0.7152 * channel(8) + 0.0722 * channel(0)
+}
+
+/** ui/calendar.js 의 inkFor 와 같은 규칙 */
+fun inkFor(color: Int): Int {
+    val l = luminance(color)
+    return if ((l + 0.05) / (luminance(DARK_INK) + 0.05) >= 1.05 / (l + 0.05)) DARK_INK else 0xFFFFFFFF.toInt()
 }

@@ -121,14 +121,16 @@ class CalendarWidget : AppWidgetProvider() {
             val allowed = 1.2f * metrics.widthPixels * metrics.heightPixels
             val dp = metrics.density * minOf(1f, sqrt(allowed / wanted))
             val today = LocalDate.now(SEOUL)
+            val theme = Theme.load(context)
             fun image(dark: Boolean) = Icon.createWithBitmap(
-                MonthPainter(dark, dp).paint((widthDp * dp).toInt(), (heightDp * dp).toInt(), month, today, data),
+                MonthPainter(Palette(dark), dp).paint((widthDp * dp).toInt(), (heightDp * dp).toInt(), month, today, data),
             )
 
             return RemoteViews(context.packageName, R.layout.widget).apply {
                 setTextViewText(R.id.title, "${month.year}년 ${month.monthValue}월")
+                paintChrome(theme)
                 setTextViewText(R.id.status, status(context, data, note))
-                setIcon(R.id.month, "setImageIcon", image(false), image(true))
+                setIcon(R.id.month, "setImageIcon", image(theme.darkByDay), image(theme.darkByNight))
                 setContentDescription(R.id.month, "${month.monthValue}월 예약 달력. 누르면 앱이 열립니다")
                 setOnClickPendingIntent(R.id.previous, action(context, id, ACTION_PREVIOUS))
                 setOnClickPendingIntent(R.id.next, action(context, id, ACTION_NEXT))

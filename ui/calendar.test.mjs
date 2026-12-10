@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { addMonths, dayEntries, monthWeeks, toCsv, weekBars } from "./calendar.js";
+import { addMonths, dayEntries, inkFor, monthWeeks, normalizeColor, toCsv, weekBars } from "./calendar.js";
 
 const r = (listing_id, start_date, end_date) => ({ listing_id, start_date, end_date });
 
@@ -47,4 +47,15 @@ test("하루 목록은 체크아웃, 체크인, 숙박 순서다", () => {
 
 test("CSV는 따옴표와 수식을 안전하게 바꾼다", () => {
   assert.equal(toCsv([['a"b', "=1+1"]]), '﻿"a""b","\'=1+1"');
+});
+
+test("색상 코드는 여러 형식을 받아 하나로 맞춘다", () => {
+  assert.equal(normalizeColor(" F4B59F "), "#f4b59f");
+  assert.equal(normalizeColor("#fa0"), "#ffaa00");
+  for (const bad of ["", "#12345", "red", "#gggggg", "#f4b59f;"]) assert.equal(normalizeColor(bad), null);
+});
+
+test("글자색은 막대 색에 맞춰 바뀐다", () => {
+  for (const light of ["#f4b59f", "#a9c8ee", "#ffffff", "#ffd400"]) assert.equal(inkFor(light), "#1f2a2c");
+  for (const dark of ["#1d4ed8", "#000000", "#7a1f3d"]) assert.equal(inkFor(dark), "#ffffff");
 });
