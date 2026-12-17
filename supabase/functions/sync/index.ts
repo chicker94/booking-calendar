@@ -62,7 +62,7 @@ async function applyFeed(listing: Listing) {
   const feed = parseFeed(await fetchFeed(listing.ical_url));
   const { data, error } = await admin.from("reservations")
     .select("id, external_key, source, start_date, end_date, status")
-    .eq("listing_id", listing.id).neq("source", "manual");
+    .eq("listing_id", listing.id).in("source", ["airbnb", "blocked"]);
   if (error) throw new Error(error.message);
 
   const plan = planSync(data as StoredReservation[], feed, todayInSeoul());

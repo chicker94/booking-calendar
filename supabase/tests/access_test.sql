@@ -1,7 +1,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 set search_path = public, extensions;
-select plan(30);
+select plan(50);
 
 insert into auth.users (id, email) values
   ('00000000-0000-0000-0000-00000000000a', 'a@example.test'),
@@ -67,5 +67,61 @@ update public.listings set ical_url = 'https://www.airbnb.com/calendar/ical/999.
 select results_eq('select source from public.reservations', array['manual'], '다른 숙소 링크면 이전 예약은 지워지고 직접 등록은 남는다');
 reset role;
 select is((select count(*) from public.reservations where user_id = '00000000-0000-0000-0000-00000000000b'), 1::bigint, '다른 사용자 예약은 영향이 없다');
+-- 여기어때 메일 연결: A는 기존 사용자, B는 새로 만든 사용자라고 본다.
+set local role anon;
+select throws_ok('select public.create_mail_key()', '42501', null, '비로그인: 연결 키를 만들 수 없다');
+select throws_ok($$select public.import_yeogi('wrong', '[]')$$, '42501', null, '틀린 키로는 등록할 수 없다');
+select throws_ok('select created_at from public.mail_links', '42501', null, '비로그인: 연결 상태 조회 거부');
+set local role authenticated;
+set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-00000000000b","role":"authenticated"}';
+create temp table k on commit drop as select public.create_mail_key() as key;
+grant select on k to anon;
+select throws_ok('select key_hash from public.mail_links', '42501', null, '키의 해시는 본인도 읽을 수 없다');
+select throws_ok('select code from public.mail_seen', '42501', null, '내부 기록은 볼 수 없다');
+select throws_ok($$insert into public.reservations (listing_id, start_date, end_date, source) values ('10000000-0000-0000-0000-00000000000b', '2026-12-30', '2026-12-31', 'yeogi')$$, '42501', null, '출처를 꾸며 등록할 수 없다');
+
+set local role anon;
+select is(public.import_yeogi((select key from k), '[
+  {"code":"26121700000001YE1","place":"숲속펜션","room":"로즈마리","start":"2026-12-28","end":"2026-12-29","guest":"홍길동"},
+  {"code":"26121700000002YE1","place":"숲속펜션","room":"로즈마리","start":"2027-01-03","end":"2027-01-05","guest":""},
+  {"code":"26121700000003YE1","place":"숲속펜션","room":"라벤더","start":"2026-12-28","end":"2026-12-29"},
+  {"code":"26121700000004YE1","place":"숲속펜션","room":"라벤더","start":"2026-13-40","end":"2026-12-29"},
+  {"code":"26121700000005YE1","place":"숲속펜션","room":"라벤더","start":"2026-12-29","end":"2026-12-29"},
+  {"room":"라벤더"}]', array['예약 취소 안내']), '{"added":3,"rejected":3}'::jsonb, '올바른 예약만 등록한다');
+
+set local role authenticated;
+select results_eq($$select l.name, count(*) from public.listings l join public.reservations r on r.listing_id = l.id where r.source = 'yeogi' group by 1 order by 1$$,
+  $$values ('라벤더', 1::bigint), ('로즈마리', 2::bigint)$$, '객실마다 숙소가 만들어지고 본인에게만 들어간다');
+select is((select attention from public.mail_links), array['예약 취소 안내'], '처리 못 한 메일 제목을 본인이 볼 수 있다');
+select throws_ok($$update public.reservations set end_date = '2027-02-01' where source = 'yeogi'$$, '42501', null, '메일로 등록한 예약의 날짜는 바꿀 수 없다');
+update public.listings set name = '로즈마리 (2층)' where name = '로즈마리';
+update public.reservations set guest_name = '고친 이름' where guest_name = '홍길동';
+delete from public.reservations where start_date = '2027-01-03';
+select is((select count(*) from public.reservations where source = 'yeogi'), 2::bigint, '취소된 예약은 본인이 지울 수 있다');
+
+set local role anon;
+select is(public.import_yeogi((select key from k), '[
+  {"code":"26121700000001YE1","place":"숲속펜션","room":"로즈마리","start":"2026-12-28","end":"2026-12-30","guest":"홍길동"},
+  {"code":"26121700000002YE1","place":"숲속펜션","room":"로즈마리","start":"2027-01-03","end":"2027-01-05","guest":""},
+  {"code":"26121700000006YE1","place":"숲속펜션","room":"로즈마리","start":"2027-02-01","end":"2027-02-02","guest":""}]'),
+  '{"added":1,"rejected":0}'::jsonb, '같은 메일을 다시 읽어도 새 예약만 등록한다');
+set local role authenticated;
+select results_eq($$select end_date, guest_name from public.reservations where start_date = '2026-12-28' and listing_id = (select id from public.listings where yeogi_room = '숲속펜션 / 로즈마리')$$,
+  $$values ('2026-12-30'::date, '고친 이름')$$, '날짜만 맞추고 고친 이름은 남긴다');
+select is((select count(*) from public.reservations where start_date = '2027-01-03'), 0::bigint, '지운 예약은 되살아나지 않는다');
+select is((select count(*) from public.listings where yeogi_room is not null), 2::bigint, '이름을 바꾼 객실도 같은 숙소로 이어진다');
+
+-- 기존 사용자 A에게는 아무 영향이 없어야 한다.
+set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-00000000000a","role":"authenticated"}';
+select is((select count(*) from public.reservations where source = 'yeogi'), 0::bigint, '다른 사용자에게는 보이지 않는다');
+select is((select count(*) from public.mail_links), 0::bigint, '다른 사용자의 연결 상태도 보이지 않는다');
+delete from public.mail_links;
+set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-00000000000b","role":"authenticated"}';
+select is((select count(*) from public.mail_links), 1::bigint, '다른 사용자의 연결은 끊을 수 없다');
+
+select isnt(public.create_mail_key(), (select key from k), '키를 다시 만들면 값이 바뀐다');
+set local role anon;
+select throws_ok($$select public.import_yeogi((select key from k), '[]')$$, '42501', null, '이전 키는 바로 멈춘다');
+reset role;
 select * from finish();
 rollback;

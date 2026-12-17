@@ -1,5 +1,7 @@
 import { addDays, addMonths, barText, dayEntries, daysBetween, inkFor, monthOf, monthWeeks, normalizeColor, toCsv, todayInSeoul, weekBars } from "./calendar.js";
+import { PUBLISHABLE_KEY, SUPABASE_URL } from "./config.js";
 import { host } from "./host.js";
+import { scriptCode, scriptManifest } from "./yeogi-mail.js";
 
 if (window.top !== window.self) throw new Error("다른 사이트 안에서는 열 수 없습니다");
 
@@ -7,7 +9,7 @@ const COLORS = [
   ["#f4b59f", "살구"], ["#a9c8ee", "하늘"], ["#a8d0b0", "세이지"], ["#c9b8ec", "라벤더"],
   ["#9ed6d0", "민트"], ["#efb0c1", "로즈"], ["#f0d48a", "버터"], ["#d6c3ad", "모래"],
 ];
-const LISTING_FIELDS = "id, name, account_label, color, has_link, last_attempt_at, last_success_at, last_error, created_at";
+const LISTING_FIELDS = "id, name, account_label, color, has_link, last_attempt_at, last_success_at, last_error, created_at, yeogi_room";
 const RESERVATION_FIELDS = "id, listing_id, source, start_date, end_date, guest_name, memo";
 const STALE_MS = 6 * 3_600_000;
 const PAGE = 1000;
@@ -32,7 +34,7 @@ const read = (key, fallback) => {
 const today = () => todayInSeoul();
 const prefs = read(PREFS, { hidden: [], showBlocked: false });
 const state = {
-  ...read(CACHE, { listings: [], reservations: [] }),
+  ...read(CACHE, { listings: [], reservations: [], mail: null }),
   month: monthOf(today()),
   selected: today(),
   from: addDays(`${monthOf(today())}-01`, -370),
@@ -61,13 +63,15 @@ async function fetchAll() {
     reservations.push(...page.data);
     if (page.data.length < PAGE) break;
   }
-  return { listings: listings.data, reservations };
+  const mail = await host.db.from("mail_links").select("created_at, last_seen_at, attention").maybeSingle();
+  if (mail.error) throw mail.error;
+  return { listings: listings.data, reservations, mail: mail.data };
 }
 
 async function load() {
   try {
     Object.assign(state, await fetchAll(), { offline: false });
-    localStorage.setItem(CACHE, JSON.stringify({ listings: state.listings, reservations: state.reservations }));
+    localStorage.setItem(CACHE, JSON.stringify({ listings: state.listings, reservations: state.reservations, mail: state.mail }));
   } catch (e) {
     console.error(e);
     if (!(await host.signedIn().catch(() => true))) return showLogin();
@@ -115,11 +119,16 @@ function label(r) {
 function renderNotice() {
   const linked = state.listings.filter((l) => l.has_link);
   const stale = linked.filter((l) => Date.now() - Date.parse(l.last_success_at ?? l.created_at) > STALE_MS);
+  const mail = state.mail;
   let text = "";
   if (state.offline) {
     text = "서버에 연결하지 못해 마지막으로 받은 내용을 보여주고 있습니다. 계속되면 Supabase 프로젝트가 중지됐는지 확인해 주세요.";
   } else if (stale.length) {
     text = `${stale.map((l) => l.name).join(", ")}의 예약을 6시간 넘게 확인하지 못했습니다. 에어비앤비에서 직접 확인해 주세요.`;
+  } else if (mail?.last_seen_at && Date.now() - Date.parse(mail.last_seen_at) > STALE_MS) {
+    text = "여기어때 예약 메일을 6시간 넘게 확인하지 못했습니다. 구글 스크립트가 꺼졌는지 확인해 주세요.";
+  } else if (mail?.attention?.length) {
+    text = `자동으로 처리하지 못한 여기어때 메일이 있습니다. 메일함에서 확인하고 달력을 직접 고쳐 주세요: ${mail.attention.join(", ")}`;
   } else if (!state.listings.length) {
     text = "숙소·설정에서 첫 숙소를 추가해 주세요.";
   }
@@ -127,7 +136,10 @@ function renderNotice() {
   $("notice").hidden = !text;
 
   const times = linked.map((l) => l.last_success_at).filter(Boolean).sort();
-  $("sync-status").textContent = times.length ? `에어비앤비 확인: ${ago(times[0])}` : "아직 에어비앤비에서 예약을 가져오지 않았습니다.";
+  $("sync-status").textContent = [
+    times.length && `에어비앤비 확인: ${ago(times[0])}`,
+    mail?.last_seen_at && `여기어때 메일 확인: ${ago(mail.last_seen_at)}`,
+  ].filter(Boolean).join(" · ") || "아직 자동으로 가져온 예약이 없습니다.";
 }
 
 function renderFilters() {
@@ -244,7 +256,7 @@ function renderDay() {
     button.append(
       dot,
       el("strong", "", `${state_} · ${listingOf(r.listing_id)?.name ?? ""}`),
-      el("small", "", `${r.guest_name ? `${r.guest_name} · ` : ""}${dateLabel(r.start_date)} ~ ${dateLabel(r.end_date)}, ${daysBetween(r.start_date, r.end_date)}박`),
+      el("small", "", `${r.source === "yeogi" ? "여기어때 · " : ""}${r.guest_name ? `${r.guest_name} · ` : ""}${dateLabel(r.start_date)} ~ ${dateLabel(r.end_date)}, ${daysBetween(r.start_date, r.end_date)}박`),
     );
     if (r.memo) button.append(el("small", "memo", r.memo));
     if (r.source === "blocked") button.disabled = true;
@@ -265,11 +277,11 @@ function renderListings() {
     const upcoming = state.reservations.filter((r) =>
       r.listing_id === l.id && r.source !== "blocked" && r.end_date >= today()).length;
     const count = upcoming ? `예정된 예약 ${upcoming}건` : "예정된 예약 없음";
-    const info = !l.has_link ? `${count} · 링크 없음, 직접 등록만 사용`
+    const info = !l.has_link ? `${count} · ${l.yeogi_room ? "여기어때 메일로 등록" : "링크 없음, 직접 등록만 사용"}`
       : l.last_error ?? (l.last_success_at ? `${count} · ${ago(l.last_success_at)} 확인` : "확인 대기 중");
     text.append(
       el("strong", "", l.name),
-      el("small", l.last_error ? "bad" : "", [l.account_label, info].filter(Boolean).join(" · ")),
+      el("small", l.last_error ? "bad" : "", [l.account_label !== "여기어때" && l.account_label, info].filter(Boolean).join(" · ")),
     );
     button.append(dot, text);
     button.onclick = () => openListing(l);
@@ -351,9 +363,10 @@ let editing = null;
 function openReservation(r) {
   if (!state.listings.length) return openListing(null);
   editing = r;
-  const synced = r?.source === "airbnb";
+  const synced = r?.source === "airbnb" || r?.source === "yeogi";
   $("reservation-title").textContent = r ? "예약 수정" : "예약 등록";
   $("reservation-hint").textContent = !synced ? ""
+    : r.source === "yeogi" ? "여기어때 메일로 등록한 예약입니다. 이름과 메모를 고칠 수 있고, 취소된 예약은 삭제하면 됩니다."
     : "날짜는 에어비앤비에서 자동으로 가져옵니다. 이름과 메모만 고칠 수 있습니다.";
   const f = reservationForm.elements;
   f.listing_id.replaceChildren(...state.listings.map((l) => new Option(l.name, l.id)));
@@ -363,7 +376,7 @@ function openReservation(r) {
   f.guest_name.value = r?.guest_name ?? "";
   f.memo.value = r?.memo ?? "";
   for (const name of ["listing_id", "start_date", "end_date"]) f[name].disabled = synced;
-  reservationDialog.querySelector("[data-delete]").hidden = !r || synced;
+  reservationDialog.querySelector("[data-delete]").hidden = !r || r.source === "airbnb";
   openDialog(reservationDialog);
 }
 
@@ -376,7 +389,7 @@ reservationForm.onsubmit = (event) => {
   event.preventDefault();
   const f = reservationForm.elements;
   const row = { guest_name: f.guest_name.value.trim(), memo: f.memo.value.trim() };
-  if (editing?.source !== "airbnb") {
+  if (!editing || editing.source === "manual") {
     if (f.end_date.value <= f.start_date.value) {
       reservationForm.querySelector(".error").textContent = "체크아웃은 체크인보다 뒤여야 합니다.";
       return;
@@ -491,9 +504,78 @@ for (const input of document.querySelectorAll('[name="theme"]')) {
 }
 host.themeChanged(window.calendarTheme.get());
 
+/* ---------- 여기어때 메일 연결 ---------- */
+
+const mailDialog = $("mail-dialog");
+
+function renderMail() {
+  const seen = state.mail?.last_seen_at;
+  $("mail-state").textContent = !state.mail ? "아직 연결하지 않았습니다."
+    : seen ? `연결됨 · ${ago(seen)} 확인` : "연결 코드를 만들었지만 아직 구글 스크립트가 실행되지 않았습니다.";
+  $("mail-make").textContent = state.mail ? "연결 코드 다시 만들기" : "연결 코드 만들기";
+  mailDialog.querySelector("[data-delete]").hidden = !state.mail;
+}
+
+/** 연결 키는 여기서만 잠깐 보이므로 창을 닫으면 지운다. */
+function showCode(code = "", manifest = "") {
+  $("mail-code").value = code;
+  $("mail-manifest").value = manifest;
+  $("mail-steps").hidden = !code;
+}
+
+// 구글 스크립트 편집은 PC에서 해야 하므로 앱에서는 보이지 않는다.
+$("open-mail").hidden = host.isApp;
+$("open-mail").onclick = () => {
+  showCode();
+  renderMail();
+  openDialog(mailDialog);
+};
+mailDialog.addEventListener("close", () => showCode());
+
+$("mail-make").onclick = async (event) => {
+  if (state.mail && !confirm("새 코드를 만들면 지금 쓰는 코드는 바로 멈춥니다. 계속할까요?")) return;
+  const error = mailDialog.querySelector(".error");
+  error.textContent = "";
+  event.target.disabled = true;
+  try {
+    const { data, error: failed } = await host.db.rpc("create_mail_key");
+    if (failed) throw failed;
+    showCode(
+      scriptCode({ server: SUPABASE_URL, publicKey: PUBLISHABLE_KEY, calendarKey: data }),
+      scriptManifest({ server: SUPABASE_URL }),
+    );
+    await load();
+    renderMail();
+  } catch (e) {
+    console.error(e);
+    error.textContent = "코드를 만들지 못했습니다. 연결 상태를 확인한 뒤 다시 시도해 주세요.";
+  } finally {
+    event.target.disabled = false;
+  }
+};
+
+for (const button of mailDialog.querySelectorAll("[data-copy]")) {
+  button.onclick = async () => {
+    const box = $(button.dataset.copy);
+    try {
+      await navigator.clipboard.writeText(box.value);
+      button.textContent = "복사했습니다";
+    } catch {
+      box.select();
+      button.textContent = "Ctrl+C로 복사하세요";
+    }
+    setTimeout(() => (button.textContent = "복사"), 2000);
+  };
+}
+
+mailDialog.querySelector("[data-delete]").onclick = () => {
+  if (!confirm("여기어때 메일 연결을 끊을까요? 이미 등록한 예약은 남습니다.")) return;
+  submit(mailDialog, () => host.db.from("mail_links").delete().not("created_at", "is", null), "연결을 끊지 못했습니다. 잠시 후 다시 시도해 주세요.");
+};
+
 $("export").hidden = host.isApp;
 $("export").onclick = () => {
-  const sources = { airbnb: "에어비앤비", blocked: "예약 불가", manual: "직접 등록" };
+  const sources = { airbnb: "에어비앤비", blocked: "예약 불가", yeogi: "여기어때", manual: "직접 등록" };
   const rows = state.reservations.map((r) => [
     listingOf(r.listing_id)?.name, listingOf(r.listing_id)?.account_label, r.start_date, r.end_date,
     r.guest_name, r.memo, sources[r.source],

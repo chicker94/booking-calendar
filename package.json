@@ -6,7 +6,7 @@
     "test": "deno test supabase/functions/sync/",
     "test:db": "supabase test db",
     "test:integration": "supabase/functions/sync/integration.sh",
-    "test:ui": "node --test ui/calendar.test.mjs"
+    "test:ui": "node --test ui/calendar.test.mjs ui/yeogi-mail.test.mjs"
   },
   "devDependencies": {
     "@supabase/supabase-js": "2.120.0",
