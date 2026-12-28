@@ -22,8 +22,17 @@
     <h1>예약 달력</h1>
     <label>이메일<input name="email" type="email" autocomplete="username" required></label>
     <label>비밀번호<input name="password" type="password" autocomplete="current-password" required></label>
+    <p id="login-note" role="status" hidden></p>
     <p class="error" role="alert"></p>
     <button class="primary">로그인</button>
+  </form>
+  <form id="password-form" hidden>
+    <h1>새 비밀번호</h1>
+    <label>계정<input name="email" type="email" autocomplete="username" readonly></label>
+    <label>새 비밀번호 (12자 이상)<input name="password" type="password" autocomplete="new-password" minlength="12" required></label>
+    <label>한 번 더 입력<input name="again" type="password" autocomplete="new-password" minlength="12" required></label>
+    <p class="error" role="alert"></p>
+    <button class="primary">비밀번호 바꾸기</button>
   </form>
 </main>
 

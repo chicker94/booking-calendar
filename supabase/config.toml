@@ -28,7 +28,8 @@ enabled = false
 # 가입은 막고, 계정은 대시보드에서 본인 것 하나만 만든다.
 [auth]
 enabled = true
-site_url = "http://127.0.0.1:3000"
+# 비밀번호 초기화 메일의 링크가 여기로 온다.
+site_url = "https://chicker94.github.io/booking-calendar/"
 enable_signup = false
 enable_anonymous_sign_ins = false
 minimum_password_length = 12

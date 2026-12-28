@@ -39,6 +39,22 @@ function webHost() {
       if (error) throw new Error(error.code === "invalid_credentials" ? "credentials" : "network");
     },
     logout: () => db.auth.signOut({ scope: "local" }),
+    /** 초기화 메일의 링크로 비밀번호만 바꾼다. 이 브라우저의 로그인 상태와 섞이지 않게 따로 연결한다. */
+    async recover(access_token, refresh_token) {
+      const once = window.supabase.createClient(SUPABASE_URL, PUBLISHABLE_KEY, {
+        auth: { detectSessionInUrl: false, persistSession: false, autoRefreshToken: false, storageKey: "recovery" },
+      });
+      const { data, error } = await once.auth.setSession({ access_token, refresh_token });
+      if (error) throw error;
+      return {
+        email: data.user.email,
+        async setPassword(password) {
+          const { error } = await once.auth.updateUser({ password });
+          if (error) throw error;
+          await once.auth.signOut({ scope: "local" }).catch(() => {});
+        },
+      };
+    },
     changed() {},
     themeChanged() {},
   };

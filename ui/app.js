@@ -624,6 +624,7 @@ $("login-form").onsubmit = async (event) => {
   try {
     await host.login(form.elements.email.value.trim(), form.elements.password.value);
     form.reset();
+    loginNote("");
     showApp();
     host.changed();
   } catch (e) {
@@ -635,12 +636,76 @@ $("login-form").onsubmit = async (event) => {
   }
 };
 
-$("logout").onclick = async () => {
+async function forgetLogin() {
   await host.logout();
   localStorage.removeItem(CACHE);
   localStorage.removeItem(PREFS);
+}
+
+$("logout").onclick = async () => {
+  await forgetLogin();
   location.reload();
 };
+
+/* ---------- 비밀번호 초기화 메일로 들어왔을 때 ---------- */
+
+function loginNote(text) {
+  $("login-note").textContent = text;
+  $("login-note").hidden = !text;
+}
+
+/** 초기화 링크로 들어왔으면 처리하고 true를 돌려준다. */
+async function openRecovery() {
+  const link = new URLSearchParams(location.hash.slice(1));
+  if (host.isApp || !(link.has("error_code") || link.has("access_token"))) return false;
+  history.replaceState(null, "", location.pathname);
+  showLogin();
+  let recovery;
+  try {
+    if (link.get("type") !== "recovery") throw new Error(link.get("error_code") ?? "link");
+    recovery = await host.recover(link.get("access_token"), link.get("refresh_token"));
+  } catch (e) {
+    console.error(e);
+    loginNote("비밀번호 초기화 링크가 만료됐거나 이미 사용됐습니다. 초기화 메일을 다시 받아, 가장 최근 메일의 링크를 눌러 주세요.");
+    return true;
+  }
+  const form = $("password-form");
+  const f = form.elements;
+  f.email.value = recovery.email;
+  $("login-form").hidden = true;
+  form.hidden = false;
+  form.onsubmit = async (event) => {
+    event.preventDefault();
+    const error = form.querySelector(".error");
+    const button = form.querySelector("button");
+    error.textContent = "";
+    if (f.password.value !== f.again.value) {
+      error.textContent = "두 비밀번호가 서로 다릅니다.";
+      return;
+    }
+    button.disabled = true;
+    try {
+      await recovery.setPassword(f.password.value);
+      // 다른 계정으로 로그인돼 있었더라도 그 내용이 섞이지 않게 비우고 새로 로그인한다.
+      await forgetLogin();
+      Object.assign(state, { listings: [], reservations: [], mail: null });
+      form.reset();
+      form.hidden = true;
+      $("login-form").hidden = false;
+      $("login-form").elements.email.value = recovery.email;
+      loginNote("비밀번호를 바꿨습니다. 새 비밀번호로 로그인해 주세요.");
+    } catch (e) {
+      console.error(e);
+      error.textContent = {
+        same_password: "이전과 다른 비밀번호를 넣어 주세요.",
+        weak_password: "비밀번호가 너무 짧거나 쉽습니다. 12자 이상으로 넣어 주세요.",
+      }[e.code] ?? "바꾸지 못했습니다. 초기화 메일을 다시 받아 시도해 주세요.";
+    } finally {
+      button.disabled = false;
+    }
+  };
+  return true;
+}
 
 document.addEventListener("visibilitychange", () => {
   if (!document.hidden && !$("app").hidden) load();
@@ -649,5 +714,6 @@ setInterval(() => {
   if (!document.hidden && !$("app").hidden) load();
 }, 10 * 60_000);
 
-if (await host.signedIn().catch(() => false)) showApp();
+if (await openRecovery()) { /* 비밀번호 화면이나 안내를 보여 줬다 */ }
+else if (await host.signedIn().catch(() => false)) showApp();
 else showLogin();
