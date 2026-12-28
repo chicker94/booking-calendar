@@ -60,10 +60,12 @@ function checkMail() {
     const header = (name) => mail.payload.headers.find((h) => h.name.toLowerCase() === name)?.value ?? "";
     if (!header("from").toLowerCase().includes(`<${SENDER}>`) && header("from").toLowerCase() !== SENDER) continue;
     const subject = header("subject");
+    const cancelled = /예약 취소 안내\(.*, ?([A-Za-z0-9]{8,40})\)$/.exec(subject)?.[1];
     const confirmed = subject.includes("예약 확정") && !subject.includes("취소");
     const booking = confirmed ? parseBooking(htmlOf(mail.payload)) : null;
+    if (cancelled) items.push({ code: cancelled, cancelled: true });
     if (booking) items.push(booking);
-    // 취소 메일이나 읽지 못한 메일은 사흘 동안 달력에 안내한다.
+    // 읽지 못한 메일과, 달력에 없는 예약의 취소 메일은 사흘 동안 안내한다. 처리한 취소는 서버가 뺀다.
     else if (Date.now() - Number(mail.internalDate) < 3 * 86400000) attention.push(subject);
   }
   const response = UrlFetchApp.fetch(`${SERVER}/rest/v1/rpc/import_yeogi`, {
@@ -74,7 +76,7 @@ function checkMail() {
     muteHttpExceptions: true,
   });
   if (response.getResponseCode() !== 200) throw new Error(`달력에 보내지 못했습니다 (${response.getResponseCode()})`);
-  console.log(`메일 ${found.length}통 확인, 예약 ${items.length}건 전달, 새로 등록 ${JSON.parse(response.getContentText()).added}건`);
+  console.log(`메일 ${found.length}통 확인, 예약과 취소 ${items.length}건 전달, 새로 등록 ${JSON.parse(response.getContentText()).added}건`);
 }
 
 /** 처음 한 번만 실행한다. 바로 확인하고, 이후 1시간마다 확인하게 한다. */

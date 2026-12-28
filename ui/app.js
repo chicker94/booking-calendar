@@ -366,7 +366,7 @@ function openReservation(r) {
   const synced = r?.source === "airbnb" || r?.source === "yeogi";
   $("reservation-title").textContent = r ? "예약 수정" : "예약 등록";
   $("reservation-hint").textContent = !synced ? ""
-    : r.source === "yeogi" ? "여기어때 메일로 등록한 예약입니다. 이름과 메모를 고칠 수 있고, 취소된 예약은 삭제하면 됩니다."
+    : r.source === "yeogi" ? "여기어때 메일로 등록한 예약입니다. 이름과 메모를 고칠 수 있고, 취소 메일이 오면 자동으로 사라집니다."
     : "날짜는 에어비앤비에서 자동으로 가져옵니다. 이름과 메모만 고칠 수 있습니다.";
   const f = reservationForm.elements;
   f.listing_id.replaceChildren(...state.listings.map((l) => new Option(l.name, l.id)));

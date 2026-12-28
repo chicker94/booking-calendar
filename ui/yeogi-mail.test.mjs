@@ -70,6 +70,8 @@ test("만들어진 스크립트가 예약은 보내고 처리 못 한 메일은 
   for (const bytes of [false, true]) {
     const { sent, triggers } = run([
       { subject: "[여기어때] 예약 확정 안내(2026.12.28, X)", html: mail() },
+      { subject: "[여기어때] 예약 취소 안내(2026.12.28, 26121700000009YE1)", html: mail() },
+      { subject: "[여기어때] 예약 취소 안내(2026.12.01, 26120100000008YE1)", days: 27 },
       { subject: "[여기어때] 예약 취소 안내", html: mail() },
       { subject: "[여기어때] 예약 확정 취소 안내", html: mail() },
       { subject: "[여기어때] 예약 확정 안내", html: "양식이 바뀜" },
@@ -78,8 +80,8 @@ test("만들어진 스크립트가 예약은 보내고 처리 못 한 메일은 
     ], { bytes });
     assert.equal(sent.length, 1);
     assert.equal(sent[0].url, "https://x.supabase.co/rest/v1/rpc/import_yeogi");
-    assert.deepEqual(sent[0].items, [booking]);
-    assert.deepEqual(sent[0].attention, ["[여기어때] 예약 취소 안내", "[여기어때] 예약 확정 취소 안내", "[여기어때] 예약 확정 안내"]);
+    assert.deepEqual(sent[0].items, [booking, { code: "26121700000009YE1", cancelled: true }, { code: "26120100000008YE1", cancelled: true }]);
+    assert.deepEqual(sent[0].attention, ["[여기어때] 예약 취소 안내(2026.12.28, 26121700000009YE1)", "[여기어때] 예약 취소 안내", "[여기어때] 예약 확정 취소 안내", "[여기어때] 예약 확정 안내"]);
     assert.match(sent.query, /^from:noreply@yeogi\.com /);
     assert.deepEqual(triggers, ["checkMail:1"]);
   }
