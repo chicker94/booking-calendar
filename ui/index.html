@@ -99,6 +99,8 @@
     <label><input type="radio" name="theme" value="system">시스템</label>
   </fieldset>
   <button type="button" id="open-mail">여기어때 메일 연결</button>
+  <button type="button" id="open-password">비밀번호 바꾸기</button>
+  <p id="password-note" role="status" hidden>비밀번호를 바꿨습니다. 다른 기기에서는 새 비밀번호로 다시 로그인해 주세요.</p>
   <label class="check"><input type="checkbox" id="show-blocked"> 예약 불가로 막아 둔 날짜도 표시</label>
   <div class="buttons">
     <button type="button" id="logout">로그아웃</button>
@@ -107,6 +109,23 @@
     <button type="button" data-close>닫기</button>
     <button type="button" id="add-listing" class="primary">숙소 추가</button>
   </div>
+</dialog>
+
+<dialog id="password-dialog" aria-labelledby="password-title">
+  <form>
+    <h2 id="password-title">비밀번호 바꾸기</h2>
+    <p class="hint">바꾸면 이 계정으로 로그인한 다른 기기는 모두 로그아웃됩니다.</p>
+    <label>계정<input name="email" type="email" autocomplete="username" readonly></label>
+    <label>지금 비밀번호<input name="current" type="password" autocomplete="current-password" required></label>
+    <label>새 비밀번호 (12자 이상)<input name="password" type="password" autocomplete="new-password" minlength="12" required></label>
+    <label>한 번 더 입력<input name="again" type="password" autocomplete="new-password" minlength="12" required></label>
+    <p class="error" role="alert"></p>
+    <div class="buttons">
+      <span class="spacer"></span>
+      <button type="button" data-close>닫기</button>
+      <button class="primary">바꾸기</button>
+    </div>
+  </form>
 </dialog>
 
 <dialog id="mail-dialog" aria-labelledby="mail-title">

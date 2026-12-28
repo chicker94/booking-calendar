@@ -504,6 +504,54 @@ for (const input of document.querySelectorAll('[name="theme"]')) {
 }
 host.themeChanged(window.calendarTheme.get());
 
+/* ---------- 비밀번호 바꾸기 ---------- */
+
+/** 새 비밀번호 두 칸을 확인하고 바꾼다. 성공하면 true. */
+async function changePassword(form, setPassword, failure) {
+  const { password, again } = form.elements;
+  const error = form.querySelector(".error");
+  const button = form.querySelector(".primary");
+  error.textContent = "";
+  if (password.value !== again.value) {
+    error.textContent = "두 비밀번호가 서로 다릅니다.";
+    return false;
+  }
+  button.disabled = true;
+  try {
+    await setPassword(password.value);
+    return true;
+  } catch (e) {
+    console.error(e);
+    error.textContent = {
+      current_password_invalid: "지금 비밀번호가 맞지 않습니다.",
+      same_password: "이전과 다른 비밀번호를 넣어 주세요.",
+      weak_password: "비밀번호가 너무 짧거나 쉽습니다. 12자 이상으로 넣어 주세요.",
+    }[e.code] ?? failure;
+    return false;
+  } finally {
+    button.disabled = false;
+  }
+}
+
+const passwordDialog = $("password-dialog");
+const passwordChange = passwordDialog.querySelector("form");
+
+// 앱은 네이티브가 로그인 상태를 관리하므로 웹에서만 바꾼다.
+$("open-password").hidden = host.isApp;
+$("open-password").onclick = async () => {
+  $("password-note").hidden = true;
+  passwordChange.elements.email.value = await host.email();
+  openDialog(passwordDialog);
+};
+passwordDialog.addEventListener("close", () => passwordChange.reset());
+passwordChange.onsubmit = async (event) => {
+  event.preventDefault();
+  if (await changePassword(passwordChange, (next) => host.setPassword(next, passwordChange.elements.current.value), "바꾸지 못했습니다. 연결 상태를 확인하고, 계속되면 다시 로그인한 뒤 시도해 주세요.")) {
+    passwordDialog.close();
+    $("password-note").hidden = false;
+  }
+};
+
 /* ---------- 여기어때 메일 연결 ---------- */
 
 const mailDialog = $("mail-dialog");
@@ -676,33 +724,15 @@ async function openRecovery() {
   form.hidden = false;
   form.onsubmit = async (event) => {
     event.preventDefault();
-    const error = form.querySelector(".error");
-    const button = form.querySelector("button");
-    error.textContent = "";
-    if (f.password.value !== f.again.value) {
-      error.textContent = "두 비밀번호가 서로 다릅니다.";
-      return;
-    }
-    button.disabled = true;
-    try {
-      await recovery.setPassword(f.password.value);
-      // 다른 계정으로 로그인돼 있었더라도 그 내용이 섞이지 않게 비우고 새로 로그인한다.
-      await forgetLogin();
-      Object.assign(state, { listings: [], reservations: [], mail: null });
-      form.reset();
-      form.hidden = true;
-      $("login-form").hidden = false;
-      $("login-form").elements.email.value = recovery.email;
-      loginNote("비밀번호를 바꿨습니다. 새 비밀번호로 로그인해 주세요.");
-    } catch (e) {
-      console.error(e);
-      error.textContent = {
-        same_password: "이전과 다른 비밀번호를 넣어 주세요.",
-        weak_password: "비밀번호가 너무 짧거나 쉽습니다. 12자 이상으로 넣어 주세요.",
-      }[e.code] ?? "바꾸지 못했습니다. 초기화 메일을 다시 받아 시도해 주세요.";
-    } finally {
-      button.disabled = false;
-    }
+    if (!(await changePassword(form, recovery.setPassword, "바꾸지 못했습니다. 초기화 메일을 다시 받아 시도해 주세요."))) return;
+    // 다른 계정으로 로그인돼 있었더라도 그 내용이 섞이지 않게 비우고 새로 로그인한다.
+    await forgetLogin();
+    Object.assign(state, { listings: [], reservations: [], mail: null });
+    form.reset();
+    form.hidden = true;
+    $("login-form").hidden = false;
+    $("login-form").elements.email.value = recovery.email;
+    loginNote("비밀번호를 바꿨습니다. 새 비밀번호로 로그인해 주세요.");
   };
   return true;
 }

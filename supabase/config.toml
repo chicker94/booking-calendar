@@ -39,6 +39,8 @@ enable_refresh_token_rotation = true
 [auth.email]
 enabled = true
 enable_confirmations = true
+# 로그인된 기기를 남이 잠깐 만져도 비밀번호를 바꿀 수 없게 한다. 초기화 메일로 들어온 경우는 예외다.
+require_current_password = true
 
 [edge_runtime]
 enabled = true
